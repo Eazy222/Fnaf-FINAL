@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Viewport meta tag: ensures correct scaling on mobile devices -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Set the mobile browser bar to black -->
+    <meta name="theme-color" content="#000000" />
+    <title>Freddy Fazbear's Pizza — Интерактивная лор-сцена</title>
+    <meta
+      name="description"
+      content="Интерактивный лор-сайт по вселенной Five Nights at Freddy's. Нажмите на аниматроника, чтобы узнать его трагическую историю."
+    />
+
+    <style>
+      /* =========================================================
+         RESET
+         ========================================================= */
+      *,
+      *::before,
+      *::after {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        background: #0b0d10;
+        /* Prevent any horizontal scrolling on mobile */
+        overflow-x: hidden;
+        font-family: "Courier New", monospace;
+        /* The layout/text is not highlightable, keeping the
+           experience app-like on touch. */
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* =========================================================
+         PAGE LAYOUT
+         Center the stage with a dark vignette around it.
+         dvh keeps mobile browser chrome from clipping the scene.
+         ========================================================= */
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        min-height: 100dvh;
+        padding: clamp(0px, 2vw, 24px);
+        background:
+          radial-gradient(120% 120% at 50% 40%, #14181d 0%, #05060800 60%),
+          #0b0d10;
+      }
+
+      /* =========================================================
+         STAGE CONTAINER
+         width: 100% + aspect-ratio: 16 / 9 gives every absolutely
+         positioned child a stable box to anchor to and stops the
+         scene from stretching. max-width caps it on large screens.
+         ========================================================= */
+      .stage {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        max-width: min(96vw, 170vh);
+
+        background-image: url("public/stage-bg.png?v=1");
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+
+        border-radius: clamp(4px, 0.8vw, 12px);
+        overflow: hidden;
+        box-shadow:
+          0 0 0 2px #000,
+          0 20px 60px rgba(0, 0, 0, 0.7);
+
+        /* ENTRANCE TRANSITION + SCREEN FLICKER
+           Two stacked animations: a one-shot graceful fade-in on
+           load, then a perpetual, very slow power-starved flicker
+           that drifts the stage opacity between 0.95 and 1.0. */
+        animation:
+          stage-fade-in 1.6s ease-out both,
+          screen-flicker 6s ease-in-out 1.6s infinite;
+      }
+
+      /* Graceful fade + slight zoom so the page does not "pop" in */
+      @keyframes stage-fade-in {
+        0% {
+          opacity: 0;
+          transform: scale(0.98);
+          filter: brightness(0.4);
+        }
+        100% {
+          opacity: 1;
+          transform: scale(1);
+          filter: brightness(1);
+        }
+      }
+
+      /* Subtle old-monitor flicker — opacity never drops below 0.95 */
+      @keyframes screen-flicker {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        48% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.95;
+        }
+        52% {
+          opacity: 1;
+        }
+        78% {
+          opacity: 1;
+        }
+        80% {
+          opacity: 0.965;
+        }
+        82% {
+          opacity: 1;
+        }
+      }
+
+      /* =========================================================
+         STAGE HIERARCHY (ZONES)
+         The trio lives in .main-stage; Foxy in .foxy-zone (left);
+         Golden Freddy in .golden-zone (right). Each zone is a
+         full-stage layer (inset: 0) so the 20% sprite width always
+         resolves against the STAGE, keeping the sprites large.
+         ========================================================= */
+      .main-stage,
+      .foxy-zone,
+      .golden-zone {
+        position: absolute;
+        inset: 0; /* full-stage positioning layer */
+        pointer-events: none;
+      }
+
+      /* =========================================================
+         ABSOLUTE SCALING + IMAGE HANDLING
+         Every animatronic is absolutely positioned, forced to 20%
+         of the stage width so they are large and consistent, with
+         height:auto + object-fit:contain so the pixel art never
+         stretches. transform-origin: bottom center so each sprite
+         pivots from its feet during movement.
+         ========================================================= */
+      .character {
+        position: absolute;
+        width: 20% !important; /* large, consistent sizing */
+        height: auto; /* preserve aspect ratio */
+        object-fit: contain; /* never stretch the sprite */
+
+        transform: translateX(-50%); /* center on the left% anchor */
+        transform-origin: bottom center; /* pivot from the feet */
+
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.45));
+
+        /* Characters ARE clickable (pointer-events: auto) while
+           still un-highlightable. */
+        pointer-events: auto;
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: pointer;
+        /* Smoothly ease the interactive glow in/out */
+        transition: filter 0.18s ease-out;
+      }
+
+      /* INTERACTIVE TOUCH
+         Desktop :hover, mobile :active and keyboard :focus-visible
+         all make the tapped animatronic glow. We use a `filter`
+         glow (not a transform scale) so the feedback composes with
+         each character's running keyframe animation instead of
+         overriding its transform and breaking the motion. */
+      .character:hover,
+      .character:active,
+      .character:focus-visible {
+        filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.45))
+          drop-shadow(0 0 12px rgba(255, 226, 140, 0.95)) brightness(1.2);
+        outline: none;
+      }
+      /* Golden Freddy fades via opacity, so lift it to full opacity
+         on interaction to make the glow clearly readable. */
+      .golden:hover,
+      .golden:active,
+      .golden:focus-visible {
+        opacity: 1;
+      }
+
+      /* ---- Positions within each zone (relative to the stage) ---- */
+      /* Main trio — centered group on the raised platform */
+      .bonnie {
+        left: 32%;
+        bottom: 20%;
+      }
+      .freddy {
+        left: 50%;
+        bottom: 19%;
+      }
+      .chica {
+        left: 68%;
+        bottom: 20%;
+      }
+      /* Foxy — bottom-left, down on the floor */
+      .foxy {
+        left: 10%;
+        bottom: 6%;
+      }
+      /* Golden Freddy — bottom-right, down on the floor */
+      .golden {
+        left: 90%;
+        bottom: 5%;
+      }
+
+      /* =========================================================
+         UNIQUE, UNSYNCHRONIZED ANIMATIONS
+         Each character gets its own @keyframes plus a distinct
+         duration and delay so the stage never looks synchronized.
+         Every keyframe preserves translateX(-50%) so horizontal
+         centering is never lost.
+         ========================================================= */
+
+      /* Freddy — subtle breathing (vertical bobbing) */
+      @keyframes freddy-breathe {
+        0%,
+        100% {
+          transform: translateX(-50%) translateY(0) scaleY(1);
+        }
+        50% {
+          transform: translateX(-50%) translateY(-2.4%) scaleY(1.02);
+        }
+      }
+      .freddy {
+        animation: freddy-breathe 2.6s ease-in-out infinite;
+      }
+
+      /* Bonnie — slight head/arm twitch via a small tilt */
+      @keyframes bonnie-tilt {
+        0%,
+        100% {
+          transform: translateX(-50%) rotate(0deg);
+        }
+        20% {
+          transform: translateX(-50%) rotate(-1.8deg);
+        }
+        40% {
+          transform: translateX(-50%) rotate(0.4deg) translateY(-1%);
+        }
+        60% {
+          transform: translateX(-50%) rotate(1.6deg);
+        }
+        80% {
+          transform: translateX(-50%) rotate(-0.4deg);
+        }
+      }
+      .bonnie {
+        animation: bonnie-tilt 3.5s ease-in-out infinite;
+        animation-delay: 0.4s;
+      }
+
+      /* Chica — gentle side-to-side sway */
+      @keyframes chica-sway {
+        0%,
+        100% {
+          transform: translateX(-50%) rotate(-2deg);
+        }
+        50% {
+          transform: translateX(-50%) rotate(2deg) translateY(-1%);
+        }
+      }
+      .chica {
+        animation: chica-sway 4s ease-in-out infinite;
+        animation-delay: 0.2s;
+      }
+
+      /* Foxy — random small side-to-side jerks (sharp, irregular) */
+      @keyframes foxy-jerk {
+        0%,
+        12%,
+        46%,
+        80%,
+        100% {
+          transform: translateX(-50%) rotate(0deg);
+        }
+        14% {
+          transform: translateX(-53%) rotate(-1deg);
+        }
+        18% {
+          transform: translateX(-50%) rotate(0deg);
+        }
+        50% {
+          transform: translateX(-47%) rotate(1deg);
+        }
+        54% {
+          transform: translateX(-50%) rotate(0deg);
+        }
+        83% {
+          transform: translateX(-52%) rotate(-0.6deg);
+        }
+        87% {
+          transform: translateX(-50%) rotate(0deg);
+        }
+      }
+      .foxy {
+        animation: foxy-jerk 2.2s steps(24, end) infinite;
+        animation-delay: 0.7s;
+      }
+
+      /* Golden Freddy — very slow, creepy opacity pulse */
+      @keyframes golden-pulse {
+        0%,
+        100% {
+          opacity: 0.32;
+          transform: translateX(-50%) scale(1);
+        }
+        50% {
+          opacity: 0.92;
+          transform: translateX(-50%) scale(1.012);
+        }
+      }
+      .golden {
+        animation: golden-pulse 7s ease-in-out infinite;
+        animation-delay: 1.2s;
+      }
+
+      /* =========================================================
+         SPOTLIGHTS
+         Soft semi-transparent radial gradients above each
+         character. Anchors + widths match the 20% sprites.
+         ========================================================= */
+      .spotlight {
+        position: absolute;
+        bottom: 4%;
+        transform: translateX(-50%);
+        width: 20%;
+        aspect-ratio: 3 / 4;
+        background: radial-gradient(
+          ellipse at 50% 30%,
+          rgba(255, 244, 200, 0.35) 0%,
+          rgba(255, 240, 180, 0.12) 40%,
+          rgba(255, 240, 180, 0) 70%
+        );
+        mix-blend-mode: screen;
+        pointer-events: none;
+      }
+      .spot-foxy {
+        left: 10%;
+      }
+      .spot-bonnie {
+        left: 32%;
+      }
+      .spot-freddy {
+        left: 50%;
+      }
+      .spot-chica {
+        left: 68%;
+      }
+      .spot-golden {
+        left: 90%;
+      }
+
+      /* =========================================================
+         GRAIN / NOISE OVERLAY
+         A permanent, subtle grain layer over the WHOLE screen via a
+         body::before pseudo-element. A small tiling noise texture is
+         repeated and gently drifted so it shimmers like analog
+         monitor static. pointer-events:none keeps touch unblocked.
+         ========================================================= */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: -50%; /* oversize so the drift never reveals an edge */
+        z-index: 60;
+        pointer-events: none;
+        background-image: url("public/noise.png?v=1");
+        background-repeat: repeat;
+        background-size: 180px 180px;
+        opacity: 0.06;
+        mix-blend-mode: overlay;
+        animation: grain-drift 0.6s steps(4) infinite;
+      }
+      @keyframes grain-drift {
+        0% {
+          transform: translate(0, 0);
+        }
+        25% {
+          transform: translate(-3%, 2%);
+        }
+        50% {
+          transform: translate(2%, -3%);
+        }
+        75% {
+          transform: translate(-2%, -2%);
+        }
+        100% {
+          transform: translate(3%, 2%);
+        }
+      }
+
+      /* =========================================================
+         CRT OVERLAY — covers the WHOLE viewport.
+         Fine horizontal scanlines + edge vignette + a slow moving
+         scan band. pointer-events:none so touch is never blocked.
+         ========================================================= */
+      .crt {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        pointer-events: none;
+        background: repeating-linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0) 0px,
+          rgba(0, 0, 0, 0) 2px,
+          rgba(0, 0, 0, 0.18) 3px,
+          rgba(0, 0, 0, 0.18) 4px
+        );
+      }
+      .crt::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+          120% 120% at 50% 50%,
+          rgba(0, 0, 0, 0) 55%,
+          rgba(0, 0, 0, 0.55) 100%
+        );
+      }
+      .crt::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 18%;
+        background: linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0) 0%,
+          rgba(255, 255, 255, 0.04) 50%,
+          rgba(255, 255, 255, 0) 100%
+        );
+        animation: scan 7s linear infinite;
+      }
+      @keyframes scan {
+        0% {
+          transform: translateY(-120%);
+        }
+        100% {
+          transform: translateY(680%);
+        }
+      }
+
+      /* =========================================================
+         TITLE — fluid type with clamp() for every device.
+         ========================================================= */
+      .title {
+        position: absolute;
+        top: clamp(8px, 2vw, 20px);
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 40;
+        color: #ffd34d;
+        text-align: center;
+        font-size: clamp(0.7rem, 2.6vw, 1.6rem);
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        text-shadow:
+          0 0 6px rgba(0, 0, 0, 0.9),
+          2px 2px 0 #7a1d1d;
+        pointer-events: none;
+      }
+
+      /* Small "нажми на меня" hint at the bottom of the stage */
+      .hint {
+        position: absolute;
+        bottom: clamp(6px, 1.6vw, 16px);
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 40;
+        color: rgba(255, 255, 255, 0.75);
+        font-size: clamp(0.55rem, 1.8vw, 0.85rem);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+        pointer-events: none;
+        animation: hint-pulse 2.4s ease-in-out infinite;
+      }
+      @keyframes hint-pulse {
+        0%,
+        100% {
+          opacity: 0.4;
+        }
+        50% {
+          opacity: 0.95;
+        }
+      }
+
+      /* =========================================================
+         ===============  LORE OVERLAY  ==========================
+         Full-screen, absolutely/fixed positioned overlay shown
+         when an animatronic is clicked. Dark grunge aesthetic with
+         a CRT-glitch entry, blur-in text, animated panel border and
+         a Russian typewriter biography.
+         ========================================================= */
+      .lore {
+        position: fixed;
+        inset: 0;
+        z-index: 200; /* above CRT + grain */
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: clamp(16px, 4vw, 48px);
+
+        /* Dark grunge backdrop */
+        background:
+          radial-gradient(120% 120% at 50% 30%, rgba(40, 10, 10, 0.5) 0%, rgba(0, 0, 0, 0.92) 70%),
+          rgba(2, 3, 5, 0.96);
+        backdrop-filter: blur(2px);
+
+        /* Hidden by default; toggled by the .is-open class */
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition:
+          opacity 0.35s ease,
+          visibility 0s linear 0.35s;
+      }
+      .lore.is-open {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transition:
+          opacity 0.35s ease,
+          visibility 0s linear 0s;
+        /* CRT glitch shake on entry */
+        animation: lore-glitch 0.5s steps(2, end) 1;
+      }
+
+      /* Entry glitch — jitter + hue/contrast pops like a bad signal */
+      @keyframes lore-glitch {
+        0% {
+          transform: translate(0, 0);
+          filter: hue-rotate(0deg) contrast(1);
+        }
+        20% {
+          transform: translate(-6px, 2px);
+          filter: hue-rotate(35deg) contrast(1.4);
+        }
+        40% {
+          transform: translate(5px, -3px);
+          filter: hue-rotate(-25deg) contrast(0.8);
+        }
+        60% {
+          transform: translate(-4px, 3px);
+          filter: hue-rotate(15deg) contrast(1.3);
+        }
+        80% {
+          transform: translate(3px, -2px);
+          filter: hue-rotate(-10deg) contrast(1);
+        }
+        100% {
+          transform: translate(0, 0);
+          filter: hue-rotate(0deg) contrast(1);
+        }
+      }
+
+      /* The bio panel is the ANIMATED BORDER container. Its small
+         padding is the visible border thickness; a spinning
+         conic-gradient ::before paints that ring, and overflow:hidden
+         clips the spin. The solid card sits above it. */
+      .lore-panel {
+        position: relative;
+        width: min(680px, 100%);
+        max-height: 86vh;
+        padding: 2px; /* = border thickness */
+        border-radius: 12px;
+        overflow: hidden;
+        background: #2a0f0f; /* fallback border colour */
+        box-shadow:
+          0 0 40px rgba(180, 20, 20, 0.35),
+          0 0 0 1px rgba(0, 0, 0, 0.6);
+
+        /* Blur-in entrance for the whole panel */
+        animation: panel-blur-in 0.7s ease-out both;
+        animation-delay: 0.15s;
+      }
+      /* Spinning conic-gradient that forms the glowing animated border.
+         Oversized + centered so rotation always covers the panel. */
+      .lore-panel::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 180%;
+        aspect-ratio: 1;
+        transform: translate(-50%, -50%);
+        background: conic-gradient(
+          from 0deg,
+          #7a1d1d,
+          #ff3b3b,
+          #ffd34d,
+          #ff3b3b,
+          #7a1d1d
+        );
+        animation: border-spin 6s linear infinite;
+      }
+      @keyframes border-spin {
+        to {
+          transform: translate(-50%, -50%) rotate(360deg);
+        }
+      }
+      /* The solid inner card holds the actual content and sits ABOVE
+         the spinning border (z-index:1). Scrolls when text is long. */
+      .lore-card {
+        position: relative;
+        z-index: 1;
+        max-height: calc(86vh - 4px);
+        overflow-y: auto;
+        padding: clamp(20px, 4vw, 40px);
+        border-radius: 10px;
+        background: rgba(8, 9, 12, 0.97);
+        color: #e9e2d0;
+        box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.8);
+      }
+      @keyframes panel-blur-in {
+        0% {
+          opacity: 0;
+          filter: blur(14px);
+          transform: translateY(12px) scale(0.98);
+        }
+        100% {
+          opacity: 1;
+          filter: blur(0);
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      /* Character portrait inside the panel */
+      .lore-portrait {
+        display: block;
+        width: clamp(90px, 22vw, 140px);
+        height: auto;
+        margin: 0 auto clamp(10px, 2vw, 18px);
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        filter: drop-shadow(0 0 14px rgba(255, 60, 60, 0.45));
+      }
+
+      /* Canon name — large, glitchy heading */
+      .lore-name {
+        text-align: center;
+        font-size: clamp(1.5rem, 6vw, 2.6rem);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #ff4d4d;
+        text-shadow:
+          0 0 8px rgba(255, 40, 40, 0.6),
+          2px 0 0 rgba(0, 200, 255, 0.5),
+          -2px 0 0 rgba(255, 0, 80, 0.5);
+        animation: name-flicker 3.5s steps(1, end) infinite;
+      }
+      @keyframes name-flicker {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        92% {
+          opacity: 1;
+        }
+        94% {
+          opacity: 0.4;
+        }
+        96% {
+          opacity: 1;
+        }
+      }
+
+      /* Animatronic subtitle (e.g. «Фредди Фазбер») */
+      .lore-role {
+        text-align: center;
+        margin-top: 4px;
+        font-size: clamp(0.8rem, 3vw, 1.05rem);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: #ffd34d;
+        opacity: 0.85;
+      }
+
+      /* Thin divider */
+      .lore-divider {
+        width: 60%;
+        height: 1px;
+        margin: clamp(14px, 3vw, 22px) auto;
+        background: linear-gradient(
+          to right,
+          transparent,
+          rgba(255, 80, 80, 0.7),
+          transparent
+        );
+      }
+
+      /* Typewriter biography text */
+      .lore-bio {
+        font-size: clamp(0.92rem, 3.4vw, 1.1rem);
+        line-height: 1.7;
+        color: #d8d2c4;
+        white-space: pre-wrap; /* keep paragraph breaks from \n */
+        min-height: 6em;
+      }
+      /* Blinking caret appended while typing */
+      .lore-bio .caret {
+        display: inline-block;
+        width: 0.6ch;
+        margin-left: 1px;
+        background: #ff4d4d;
+        color: transparent;
+        animation: caret-blink 0.8s steps(1, end) infinite;
+      }
+      @keyframes caret-blink {
+        0%,
+        49% {
+          opacity: 1;
+        }
+        50%,
+        100% {
+          opacity: 0;
+        }
+      }
+
+      /* Close button */
+      .lore-close {
+        display: block;
+        margin: clamp(18px, 4vw, 28px) auto 0;
+        padding: 0.7em 2.4em;
+        background: transparent;
+        color: #ff6a6a;
+        font-family: inherit;
+        font-size: clamp(0.85rem, 3vw, 1rem);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        border: 1px solid rgba(255, 80, 80, 0.6);
+        border-radius: 6px;
+        cursor: pointer;
+        transition:
+          background 0.2s ease,
+          color 0.2s ease,
+          box-shadow 0.2s ease;
+      }
+      .lore-close:hover,
+      .lore-close:focus-visible {
+        background: rgba(255, 60, 60, 0.15);
+        color: #fff;
+        box-shadow: 0 0 18px rgba(255, 60, 60, 0.5);
+        outline: none;
+      }
+
+      /* Scrollbar styling inside the card */
+      .lore-card::-webkit-scrollbar {
+        width: 8px;
+      }
+      .lore-card::-webkit-scrollbar-thumb {
+        background: rgba(255, 60, 60, 0.4);
+        border-radius: 4px;
+      }
+
+      /* On portrait screens cap the stage by width so it never
+         overflows vertically on phones. */
+      @media (max-aspect-ratio: 1/1) {
+        .stage {
+          max-width: 96vw;
+        }
+      }
+
+      /* Accessibility: respect users who prefer reduced motion */
+      @media (prefers-reduced-motion: reduce) {
+        .character,
+        .crt::after,
+        .stage,
+        .hint,
+        body::before,
+        .lore.is-open,
+        .lore-panel,
+        .lore-panel::before,
+        .lore-name {
+          animation: none !important;
+        }
+        /* Keep the stage fully visible if its fade-in is disabled */
+        .stage {
+          opacity: 1;
+        }
+        /* Golden Freddy's visibility comes from its pulse animation,
+           so restore a sensible static opacity without it. */
+        .golden {
+          opacity: 0.85;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- ===================== STAGE SCENE ===================== -->
+    <main class="stage" aria-label="Сцена пиццерии Five Nights at Freddy's с пятью аниматрониками.">
+      <h1 class="title">Freddy Fazbear&apos;s Pizza</h1>
+
+      <!-- Spotlights sit beneath the characters -->
+      <div class="spotlight spot-foxy"></div>
+      <div class="spotlight spot-bonnie"></div>
+      <div class="spotlight spot-freddy"></div>
+      <div class="spotlight spot-chica"></div>
+      <div class="spotlight spot-golden"></div>
+
+      <!-- ZONES. Each <img> carries a ?v=1 cache-buster and is a
+           real button (role/tabindex) so it is clickable by mouse,
+           touch and keyboard. data-char keys into the lore object. -->
+
+      <!-- Foxy occupies the left side of the stage -->
+      <div class="foxy-zone">
+        <img
+          class="character foxy"
+          src="public/foxy.png?v=1"
+          alt="Фокси — пират-лис. Нажмите, чтобы открыть историю."
+          role="button"
+          tabindex="0"
+          data-char="foxy"
+        />
+      </div>
+
+      <!-- Main trio grouped at the center of the stage -->
+      <div class="main-stage">
+        <img
+          class="character bonnie"
+          src="public/bonnie.png?v=1"
+          alt="Бонни — кролик. Нажмите, чтобы открыть историю."
+          role="button"
+          tabindex="0"
+          data-char="bonnie"
+        />
+        <img
+          class="character freddy"
+          src="public/freddy.png?v=1"
+          alt="Фредди Фазбер — медведь. Нажмите, чтобы открыть историю."
+          role="button"
+          tabindex="0"
+          data-char="freddy"
+        />
+        <img
+          class="character chica"
+          src="public/chica.png?v=1"
+          alt="Чика — курица. Нажмите, чтобы открыть историю."
+          role="button"
+          tabindex="0"
+          data-char="chica"
+        />
+      </div>
+
+      <!-- Golden Freddy occupies the right side of the stage -->
+      <div class="golden-zone">
+        <img
+          class="character golden"
+          src="public/golden-freddy.png?v=1"
+          alt="Золотой Фредди. Нажмите, чтобы открыть историю."
+          role="button"
+          tabindex="0"
+          data-char="golden"
+        />
+      </div>
+
+      <p class="hint">Нажми на аниматроника</p>
+    </main>
+
+    <!-- ===================== CRT OVERLAY ===================== -->
+    <div class="crt" aria-hidden="true"></div>
+
+    <!-- ===================== LORE OVERLAY ====================
+         Built once and populated dynamically by JS. role="dialog"
+         + aria-modal for screen readers. -->
+    <div class="lore" id="lore" role="dialog" aria-modal="true" aria-labelledby="loreName">
+      <div class="lore-panel">
+        <div class="lore-card">
+          <img class="lore-portrait" id="lorePortrait" src="" alt="" />
+          <h2 class="lore-name" id="loreName"></h2>
+          <p class="lore-role" id="loreRole"></p>
+          <div class="lore-divider"></div>
+          <p class="lore-bio" id="loreBio"></p>
+          <button class="lore-close" id="loreClose" type="button">Закрыть</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== INLINE SCRIPT ===================
+         No external dependencies. Handles opening/closing the lore
+         overlay and the Russian typewriter effect. -->
+    <script>
+      (function () {
+        "use strict";
+
+        /* ----- CANON LORE DATA (all text in Russian) ----- */
+        var LORE = {
+          freddy: {
+            name: "Габриэль",
+            role: "Фредди Фазбер",
+            img: "public/freddy.png?v=1",
+            bio:
+              "Его звали Габриэль. Обычный ребёнок, чей смех однажды растворился в тишине подсобки.\n\n" +
+              "Его заманил человек в костюме — тот, кому доверяли все дети пиццерии. За улыбкой скрывался убийца. Габриэль стал первым, кого больше никто не искал среди живых.\n\n" +
+              "Его душа не нашла покоя. Она вплелась в стальной каркас Фредди, в холодный мех и стеклянные глаза. Теперь он бродит по сцене ночами, не помня своего имени — лишь чувствуя вину за тех, кого не смог уберечь."
+          },
+          bonnie: {
+            name: "Джереми",
+            role: "Бонни",
+            img: "public/bonnie.png?v=1",
+            bio:
+              "Его звали Джереми. Он любил музыку и мечтал однажды выйти на настоящую сцену.\n\n" +
+              "Та же ласковая ложь, та же тень в углу праздника. Его увели прочь от огней и шума, и обратно он уже не вернулся. Родители ждали его до самого рассвета.\n\n" +
+              "Теперь его пальцы сжимают гитару, которую он никогда не выбирал. Пурпурный кролик играет одну и ту же мелодию во тьме — крик ребёнка, застрявший в проводах и пружинах."
+          },
+          chica: {
+            name: "Сьюзи",
+            role: "Чика",
+            img: "public/chica.png?v=1",
+            bio:
+              "Её звали Сьюзи. Девочка, потерявшая свою собаку, и так отчаянно хотевшая, чтобы кто-нибудь оказался добр к ней.\n\n" +
+              "Доброта обернулась капканом. Тот, кто обещал помочь её найти, увёл её туда, откуда нет возврата. Её доверие стало её последней ошибкой.\n\n" +
+              "Её душа заточена в жёлтом костюме с табличкой «LET'S EAT». Чика стоит на сцене, держа кекс, и ждёт — вечно ждёт того, кто так и не пришёл за ней."
+          },
+          foxy: {
+            name: "Фриц",
+            role: "Фокси",
+            img: "public/foxy.png?v=1",
+            bio:
+              "Его звали Фриц. Смелый и непоседливый — он всегда убегал вперёд, не боясь теней.\n\n" +
+              "Эта смелость и сгубила его. Он пошёл за незнакомцем один, уверенный, что справится. Никто не услышал, как стих его голос за дверью пиратской бухты.\n\n" +
+              "Изорванный, с торчащим эндоскелетом и крюком вместо руки, Фокси прячется за занавесом. В нём всё ещё горит ярость ребёнка, который слишком поздно понял, что его предали."
+          },
+          golden: {
+            name: "Кэссиди",
+            role: "Золотой Фредди · Душа",
+            img: "public/golden-freddy.png?v=1",
+            bio:
+              "Её звали Кэссиди. Последняя из пятерых — и та, чья ненависть оказалась сильнее самой смерти.\n\n" +
+              "Пустой золотой костюм стал её саваном. Там, где у остальных осталась лишь печаль, в ней разгорелось пламя мести, не угасающее ни на миг.\n\n" +
+              "Золотой Фредди — это не аниматроник. Это призрак с провалами вместо глаз, что появляется и исчезает по своей воле. Кэссиди не отпустит того, кто отнял у них всё. Она будет преследовать его — всегда."
+          }
+        };
+
+        /* ----- ELEMENT REFERENCES ----- */
+        var lore = document.getElementById("lore");
+        var portrait = document.getElementById("lorePortrait");
+        var nameEl = document.getElementById("loreName");
+        var roleEl = document.getElementById("loreRole");
+        var bioEl = document.getElementById("loreBio");
+        var closeBtn = document.getElementById("loreClose");
+
+        var typeTimer = null; // active typewriter interval
+        var lastFocused = null; // restore focus on close
+
+        /* Honour reduced-motion: skip the typewriter if requested */
+        var reduceMotion =
+          window.matchMedia &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        /* ----- TYPEWRITER ----- */
+        function typeWriter(text) {
+          if (typeTimer) {
+            clearInterval(typeTimer);
+            typeTimer = null;
+          }
+          bioEl.textContent = "";
+
+          // Reduced motion: show the full text immediately.
+          if (reduceMotion) {
+            bioEl.textContent = text;
+            return;
+          }
+
+          var i = 0;
+          var caret = document.createElement("span");
+          caret.className = "caret";
+          caret.textContent = " ";
+
+          // A text node we keep appending characters to.
+          var textNode = document.createTextNode("");
+          bioEl.appendChild(textNode);
+          bioEl.appendChild(caret);
+
+          typeTimer = setInterval(function () {
+            textNode.data += text.charAt(i);
+            i++;
+            if (i >= text.length) {
+              clearInterval(typeTimer);
+              typeTimer = null;
+              // Remove caret a moment after finishing.
+              setTimeout(function () {
+                if (caret && caret.parentNode) {
+                  caret.parentNode.removeChild(caret);
+                }
+              }, 1200);
+            }
+          }, 22); // ~22ms per character
+        }
+
+        /* ----- OPEN ----- */
+        function openLore(key) {
+          var data = LORE[key];
+          if (!data) return;
+
+          lastFocused = document.activeElement;
+
+          portrait.src = data.img;
+          portrait.alt = data.role + " — " + data.name;
+          nameEl.textContent = data.name;
+          roleEl.textContent = data.role;
+
+          lore.classList.add("is-open");
+          // Scroll the card back to the top for each new character.
+          var card = lore.querySelector(".lore-card");
+          if (card) card.scrollTop = 0;
+
+          // Start typing after the entry glitch settles.
+          setTimeout(function () {
+            typeWriter(data.bio);
+          }, 450);
+
+          // Move focus to the close button for accessibility.
+          closeBtn.focus();
+        }
+
+        /* ----- CLOSE ----- */
+        function closeLore() {
+          lore.classList.remove("is-open");
+          if (typeTimer) {
+            clearInterval(typeTimer);
+            typeTimer = null;
+          }
+          bioEl.textContent = "";
+          // Restore focus to the animatronic that opened the overlay.
+          if (lastFocused && typeof lastFocused.focus === "function") {
+            lastFocused.focus();
+          }
+        }
+
+        /* ----- WIRE UP THE CLICKABLE CHARACTERS ----- */
+        var characters = document.querySelectorAll(".character[data-char]");
+        characters.forEach(function (el) {
+          var key = el.getAttribute("data-char");
+          // Mouse / touch
+          el.addEventListener("click", function () {
+            openLore(key);
+          });
+          // Keyboard: Enter or Space activates, like a real button.
+          el.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+              e.preventDefault();
+              openLore(key);
+            }
+          });
+        });
+
+        /* ----- CLOSE INTERACTIONS ----- */
+        closeBtn.addEventListener("click", closeLore);
+
+        // Click on the dark backdrop (outside the panel) closes too.
+        lore.addEventListener("click", function (e) {
+          if (e.target === lore) closeLore();
+        });
+
+        // Escape key closes the overlay.
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && lore.classList.contains("is-open")) {
+            closeLore();
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
